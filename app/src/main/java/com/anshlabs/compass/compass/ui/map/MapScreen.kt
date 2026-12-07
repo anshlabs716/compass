@@ -39,6 +39,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -57,11 +60,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.luminance
+
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -94,8 +98,8 @@ private const val SENSOR_FIELD_STRENGTH_RELATIVE_TOLERANCE = 0.5f
 private const val SENSOR_FIELD_STRENGTH_ABSOLUTE_TOLERANCE = 15f
 
 /** Free and keyless vector map styles from OpenFreeMap; map data © OpenStreetMap contributors. */
-private const val STYLE_LIGHT = "https://tiles.openfreemap.org/styles/liberty"
-private const val STYLE_DARK = "https://tiles.openfreemap.org/styles/positron"
+/** Liberty style includes both light & dark schemes; MapLibre picks the right one. */
+private const val STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 
 /**
  * Shows the user's geographical position on a map, with a small live compass.
@@ -117,6 +121,34 @@ fun MapScreen(compassViewModel: ICompassViewModel, onBackClick: () -> Unit = {})
         MapContent(
             compassViewModel = compassViewModel,
             modifier = Modifier.padding(padding),
+        )
+    }
+}
+
+/** A centre-on-location button that pans the map back to the user. */
+@Composable
+private fun CentreButton(
+    map: MapLibreMap,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    IconButton(
+        onClick = {
+            runCatching {
+                val locationComponent = map.locationComponent
+                if (locationComponent.isLocationComponentEnabled) {
+                    val lastLocation = locationComponent.lastKnownLocation
+                    if (lastLocation != null) {
+                        locationComponent.cameraMode = CameraMode.TRACKING
+                    }
+                }
+            }
+        },
+        shapes = IconButtonDefaults.shapes(),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_my_location),
+            contentDescription = stringResource(R.string.center_map),
         )
     }
 }
@@ -161,8 +193,9 @@ private fun MapContent(compassViewModel: ICompassViewModel, modifier: Modifier =
         )
     }
 
-    val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val styleUrl = if (isDarkTheme) STYLE_DARK else STYLE_LIGHT
+    // Single style URL that declares both light & dark schemes; MapLibre
+    // switches automatically based on the system theme.
+    val styleUrl = STYLE_URL
     val mapViewHolder = rememberMapViewWithMap()
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -193,6 +226,12 @@ private fun MapContent(compassViewModel: ICompassViewModel, modifier: Modifier =
             azimuthDegrees = compassReading.azimuth.degrees,
             modifier = Modifier
                 .align(Alignment.BottomStart)
+                .padding(16.dp),
+        )
+        CentreButton(
+            map = mapViewHolder.map!!,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
                 .padding(16.dp),
         )
     }

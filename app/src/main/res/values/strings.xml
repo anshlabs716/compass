@@ -68,6 +68,7 @@
     <string name="map_location_permission_denied">Location permission denied. Your position can\'t be shown on the map.</string>
     <string name="map_location_unavailable">Waiting for your position…</string>
     <string name="map_attribution" translatable="false">© OpenStreetMap contributors</string>
+    <string name="center_map">Center map on your location</string>
     <string name="map_section">Map</string>
     <string name="weather_on_map">Weather on map</string>
     <string name="weather_on_map_summary">Show a small weather chip from your location while the map is open. Uses Open-Meteo, no account needed.</string>
