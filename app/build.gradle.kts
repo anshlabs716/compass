@@ -38,7 +38,7 @@ java {
 }
 
 android {
-    namespace = "com.bobek.compass"
+    namespace = "com.anshlabs.compass"
     compileSdk {
         version =
             release(37) {
@@ -47,11 +47,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.bobek.compass"
+        applicationId = "com.anshlabs.compass"
         minSdk = 24
         targetSdk = 37
-        versionCode = 38
-        versionName = "2.3.1"
+        versionCode = 1
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -101,6 +101,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.service)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.osmdroid)
     implementation(libs.hilt.android)
     implementation(libs.guava)
     implementation(libs.material)

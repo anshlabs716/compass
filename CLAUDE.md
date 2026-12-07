@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Project Overview
 
 Simple compass app for Android (Kotlin + Jetpack Compose), published on F-Droid and Google Play.
-Package: `com.bobek.compass`.
+Package: `com.anshlabs.compass`.
 
 ## Build & Test Commands
 

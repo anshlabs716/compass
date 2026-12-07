@@ -38,6 +38,10 @@
             android:required="false" />
 
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Map tiles are downloaded from OpenStreetMap; the map screen requests
+         location only while it is visible and never in the background. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Only up to Android 11: there GPS needs fine permission, from Android 12 on coarse may use GPS too
          (Google Play minimum scope location policy). -->
