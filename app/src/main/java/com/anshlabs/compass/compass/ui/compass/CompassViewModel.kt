@@ -121,14 +121,20 @@ constructor(
 
     // Debounced so a brief accuracy blip (e.g. the sensor briefly re-settling during a screen
     // rotation) never reaches the icon, the dialog, or the auto-show logic below.
-    //
+    private val debouncedRawAccuracyFlow: StateFlow<SensorAccuracy> by lazy {
+        rawSensorAccuracyFlow
+            .debounce(SENSOR_ACCURACY_DEBOUNCE)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, SensorAccuracy.UNKNOWN)
+    }
+
     // Some devices (e.g. Samsung's AK09918C magnetometer) keep reporting the framework
     // accuracy as UNRELIABLE even while the heading is perfectly usable. When the measured
     // field strength is plausible compared to the expected one for the current location,
-    // trust the measurement over the stale framework accuracy.
-    private val debouncedSensorAccuracyFlow: StateFlow<SensorAccuracy> by lazy {
+    // trust the measurement over the stale framework accuracy. Fusion happens AFTER the
+    // debounce: the field-strength flows update at sensor rate and would starve it.
+    private val fusedSensorAccuracyFlow: StateFlow<SensorAccuracy> by lazy {
         combine(
-            rawSensorAccuracyFlow,
+            debouncedRawAccuracyFlow,
             magneticFieldStrengthFlow,
             expectedMagneticFieldStrengthFlow,
         ) { raw, measured, expected ->
@@ -155,7 +161,6 @@ constructor(
                 else -> raw
             }
         }
-            .debounce(SENSOR_ACCURACY_DEBOUNCE)
             .stateIn(viewModelScope, SharingStarted.Eagerly, SensorAccuracy.UNKNOWN)
     }
 
@@ -225,7 +230,7 @@ constructor(
 
     private fun observeSensorAccuracyForAutoShowDialog() {
         viewModelScope.launch {
-            debouncedSensorAccuracyFlow.collect { accuracy ->
+            fusedSensorAccuracyFlow.collect { accuracy ->
                 if (accuracy == SensorAccuracy.HIGH) {
                     sensorStatusDialogShownForCurrentAccuracyDrop = false
                 } else if (
@@ -290,7 +295,7 @@ constructor(
         deviceRotationFlow.value = rotationMatrix
     }
 
-    override fun getSensorAccuracyFlow() = debouncedSensorAccuracyFlow
+    override fun getSensorAccuracyFlow() = fusedSensorAccuracyFlow
 
     override fun setSensorAccuracy(sensorAccuracy: SensorAccuracy) {
         rawSensorAccuracyFlow.value = sensorAccuracy

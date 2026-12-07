@@ -77,6 +77,7 @@ import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.engine.LocationEngineDefault
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import java.net.HttpURLConnection
@@ -208,7 +209,13 @@ private fun rememberMapViewWithMap(): MapViewHolder {
     val holder = remember {
         MapLibre.getInstance(context)
         MapViewHolder(
-            MapView(context).apply {
+            MapView(
+                context,
+                MapLibreMapOptions.createFromAttributes(context)
+                    // TextureView renders inside the normal view hierarchy; the
+                    // SurfaceView variant can render black inside Compose (One UI).
+                    .textureMode(true),
+            ).apply {
                 // Must happen before the view is attached to the window, otherwise
                 // the GL surface never starts and the map renders black.
                 onCreate(null)
