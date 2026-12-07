@@ -20,24 +20,5 @@ package com.anshlabs.compass
 
 import android.app.Application
 import dagger.hilt.android.HiltAndroidApp
-import org.osmdroid.config.Configuration
-import java.io.File
 
-@HiltAndroidApp class CompassApplication : Application() {
-
-    override fun onCreate() {
-        super.onCreate()
-        configureOsmdroid()
-    }
-
-    private fun configureOsmdroid() {
-        val configuration = Configuration.getInstance()
-        configuration.load(this, getSharedPreferences("osmdroid", MODE_PRIVATE))
-        // OpenStreetMap's tile usage policy requires an identifiable user agent
-        // and storing the tile cache inside the app's private storage.
-        configuration.userAgentValue = packageName
-        val osmdroidBasePath = File(cacheDir, "osmdroid")
-        configuration.osmdroidBasePath = osmdroidBasePath
-        configuration.osmdroidTileCache = File(osmdroidBasePath, "tiles")
-    }
-}
+@HiltAndroidApp class CompassApplication : Application()

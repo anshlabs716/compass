@@ -32,6 +32,8 @@ object PreferenceConstants {
 
     const val SHOW_MAGNETIC_FIELD_STRENGTH = "show_magnetic_field_strength"
 
+    const val WEATHER_ENABLED = "weather_enabled"
+
     const val NIGHT_MODE = "night_mode"
     const val NIGHT_MODE_VALUE_FOLLOW_SYSTEM = "follow_system"
     const val NIGHT_MODE_VALUE_NO = "no"

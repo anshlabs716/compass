@@ -20,16 +20,24 @@ package com.anshlabs.compass.ui.map
 
 import android.Manifest
 import android.content.Context
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -39,12 +47,19 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -52,25 +67,44 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.anshlabs.compass.R
 import com.anshlabs.compass.ui.NavigateBackButton
+import com.anshlabs.compass.ui.compass.ICompassViewModel
 import com.anshlabs.compass.util.LocationProviderSelector
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import org.maplibre.android.MapLibre
+import org.maplibre.android.location.LocationComponentActivationOptions
+import org.maplibre.android.location.engine.LocationEngineDefault
+import org.maplibre.android.location.modes.CameraMode
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private const val LOCATION_UPDATE_INTERVAL_MS = 1_000L
 private const val LOCATION_UPDATE_DISTANCE_M = 1f
-private const val MAP_DEFAULT_ZOOM = 16.0
+private const val WEATHER_REFRESH_INTERVAL_MS = 10 * 60 * 1000L
+private const val WEATHER_TIMEOUT_MS = 5_000
+private const val MINI_COMPASS_SIZE_DP = 72
+private const val SENSOR_FIELD_STRENGTH_RELATIVE_TOLERANCE = 0.5f
+private const val SENSOR_FIELD_STRENGTH_ABSOLUTE_TOLERANCE = 15f
+
+/** Free and keyless vector map styles from OpenFreeMap; map data © OpenStreetMap contributors. */
+private const val STYLE_LIGHT = "https://tiles.openfreemap.org/styles/liberty"
+private const val STYLE_DARK = "https://tiles.openfreemap.org/styles/positron"
 
 /**
- * Shows the user's geographical position on an OpenStreetMap based map.
+ * Shows the user's geographical position on a map, with a small live compass.
  *
  * Location is only tracked while this screen is visible. When the location
  * permission is denied the map still works, just without the position marker.
  */
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-fun MapScreen(onBackClick: () -> Unit = {}) {
+fun MapScreen(compassViewModel: ICompassViewModel, onBackClick: () -> Unit = {}) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -80,13 +114,14 @@ fun MapScreen(onBackClick: () -> Unit = {}) {
         },
     ) { padding ->
         MapContent(
+            compassViewModel = compassViewModel,
             modifier = Modifier.padding(padding),
         )
     }
 }
 
 @Composable
-private fun MapContent(modifier: Modifier = Modifier) {
+private fun MapContent(compassViewModel: ICompassViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val locationPermissions = remember {
         arrayOf(
@@ -99,6 +134,9 @@ private fun MapContent(modifier: Modifier = Modifier) {
     var coarseGranted by remember { mutableStateOf(isPermissionGranted(context, locationPermissions.last())) }
     var permissionDenied by remember { mutableStateOf(false) }
     var location by remember { mutableStateOf<Location?>(null) }
+
+    val compassReading by compassViewModel.getCompassReadingFlow().collectAsState()
+    val weatherEnabled by compassViewModel.getWeatherEnabledFlow().collectAsState()
 
     // The permission is requested once, when the map is opened, and never in a loop after a denial.
     val permissionLauncher =
@@ -122,14 +160,15 @@ private fun MapContent(modifier: Modifier = Modifier) {
         )
     }
 
-    val mapView = rememberMapView()
+    val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val styleUrl = if (isDarkTheme) STYLE_DARK else STYLE_LIGHT
+    val mapViewHolder = rememberMapViewWithMap()
 
     Box(modifier = modifier.fillMaxSize()) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { mapView },
-            update = { map -> updatePositionMarker(map, location) },
-        )
+        AndroidView(modifier = Modifier.fillMaxSize(), factory = { mapViewHolder.mapView })
+
+        MapStyleEffect(mapViewHolder, styleUrl, fineGranted, coarseGranted)
+
         if (permissionDenied) {
             MapNotice(
                 text = stringResource(R.string.map_location_permission_denied),
@@ -141,27 +180,85 @@ private fun MapContent(modifier: Modifier = Modifier) {
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }
+        val currentLocation = location
+        if (weatherEnabled && currentLocation != null) {
+            WeatherChip(
+                latitude = currentLocation.latitude,
+                longitude = currentLocation.longitude,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
+        }
+        MiniCompass(
+            azimuthDegrees = compassReading.azimuth.degrees,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(16.dp),
+        )
     }
 }
 
+private class MapViewHolder(val mapView: MapView) {
+    var map: MapLibreMap? = null
+    var styleLoaded = false
+}
+
 @Composable
-private fun rememberMapView(): MapView {
+private fun rememberMapViewWithMap(): MapViewHolder {
     val context = LocalContext.current
-    val mapView = remember {
-        MapView(context).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
-            setMultiTouchControls(true)
-            controller.setZoom(MAP_DEFAULT_ZOOM)
-        }
+    val holder = remember {
+        MapLibre.getInstance(context)
+        MapViewHolder(
+            MapView(context).apply {
+                // Must happen before the view is attached to the window, otherwise
+                // the GL surface never starts and the map renders black.
+                onCreate(null)
+            },
+        )
     }
-    DisposableEffect(mapView) {
-        mapView.onResume()
+    DisposableEffect(holder) {
+        holder.mapView.onResume()
+        holder.mapView.getMapAsync { map ->
+            holder.map = map
+        }
         onDispose {
-            mapView.onPause()
-            mapView.onDetach()
+            holder.mapView.onPause()
+            holder.mapView.onDestroy()
         }
     }
-    return mapView
+    return holder
+}
+
+@Composable
+private fun MapStyleEffect(
+    holder: MapViewHolder,
+    styleUrl: String,
+    fineGranted: Boolean,
+    coarseGranted: Boolean,
+) {
+    val context = LocalContext.current
+    LaunchedEffect(holder, styleUrl) {
+        holder.mapView.getMapAsync { map ->
+            map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
+                holder.styleLoaded = true
+                if (fineGranted || coarseGranted) {
+                    enablePositionPuck(context, map, style)
+                }
+            }
+        }
+    }
+}
+
+private fun enablePositionPuck(context: Context, map: MapLibreMap, style: Style) {
+    runCatching {
+        val locationComponent = map.locationComponent
+        locationComponent.activateLocationComponent(
+            LocationComponentActivationOptions.builder(context, style)
+                .locationEngine(LocationEngineDefault.getDefaultLocationEngine(context))
+                .build(),
+        )
+        locationComponent.isLocationComponentEnabled = true
+        locationComponent.cameraMode = CameraMode.TRACKING
+    }
 }
 
 @Composable
@@ -197,27 +294,153 @@ private fun LocationUpdatesEffect(
     }
 }
 
-private fun updatePositionMarker(mapView: MapView, location: Location?) {
-    val existingMarker = mapView.overlays.filterIsInstance<Marker>().firstOrNull()
-    if (location == null) {
-        if (existingMarker != null) {
-            mapView.overlays.remove(existingMarker)
-            mapView.invalidate()
-        }
-        return
+private data class CurrentWeather(val temperatureCelsius: Double, val icon: String)
+
+/**
+ * A very small weather chip, fetched from Open-Meteo (keyless) for the current
+ * location. Refreshes at most every 10 minutes or when moving roughly a kilometre.
+ */
+@Composable
+private fun WeatherChip(latitude: Double, longitude: Double, modifier: Modifier = Modifier) {
+    // 2 decimal places ≈ 1.1 km; avoids refetching on every GPS fix.
+    val roundedLatitude = (latitude * 100).roundToInt() / 100.0
+    val roundedLongitude = (longitude * 100).roundToInt() / 100.0
+    var weather by remember(roundedLatitude, roundedLongitude) { mutableStateOf<CurrentWeather?>(null) }
+    var lastFetchedAtMs by remember { mutableStateOf(0L) }
+
+    LaunchedEffect(roundedLatitude, roundedLongitude) {
+        if (System.currentTimeMillis() - lastFetchedAtMs < WEATHER_REFRESH_INTERVAL_MS) return@LaunchedEffect
+        lastFetchedAtMs = System.currentTimeMillis()
+        weather = withContext(Dispatchers.IO) { fetchWeather(roundedLatitude, roundedLongitude) }
     }
 
-    val geoPoint = GeoPoint(location.latitude, location.longitude)
-    val marker =
-        existingMarker
-            ?: Marker(mapView).also { marker ->
-                mapView.overlays.add(marker)
-            }
-    marker.position = geoPoint
-    if (existingMarker == null) {
-        mapView.controller.setCenter(geoPoint)
+    Surface(
+        modifier = modifier.padding(16.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+        tonalElevation = 4.dp,
+    ) {
+        Text(
+            text = weather?.let { weather -> "${weather.icon} ${weather.temperatureCelsius.roundToInt()}°" }
+                ?: stringResource(R.string.map_location_unavailable),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
-    mapView.invalidate()
+}
+
+private fun fetchWeather(latitude: Double, longitude: Double): CurrentWeather? = runCatching {
+    val connection =
+        URL(
+            "https://api.open-meteo.com/v1/forecast" +
+                "?latitude=$latitude&longitude=$longitude&current=temperature_2m,weather_code",
+        ).openConnection() as HttpURLConnection
+    connection.connectTimeout = WEATHER_TIMEOUT_MS
+    connection.readTimeout = WEATHER_TIMEOUT_MS
+    val json = connection.inputStream.bufferedReader().use { reader -> reader.readText() }
+    val current = JSONObject(json).getJSONObject("current")
+    CurrentWeather(
+        temperatureCelsius = current.getDouble("temperature_2m"),
+        icon = weatherIcon(current.getInt("weather_code")),
+    )
+}.getOrNull()
+
+private fun weatherIcon(weatherCode: Int): String =
+    when (weatherCode) {
+        0 -> "☀️"
+        1, 2 -> "🌤️"
+        3 -> "☁️"
+        45, 48 -> "🌫️"
+        in 51..67, in 80..82 -> "🌧️"
+        in 71..77, in 85..86 -> "❄️"
+        in 95..99 -> "⛈️"
+        else -> "🌡️"
+    }
+
+/** A small, live compass card: the rose rotates with the heading, north marked red. */
+@Composable
+private fun MiniCompass(azimuthDegrees: Float, modifier: Modifier = Modifier) {
+    // Smooth shortest-path follow so the card glides instead of snapping with sensor jitter.
+    val smoothedAzimuth = remember { Animatable(0f) }
+    LaunchedEffect(azimuthDegrees) {
+        val current = smoothedAzimuth.value
+        val shortestDelta = ((azimuthDegrees - current + 540f) % 360f) - 180f
+        smoothedAzimuth.animateTo(
+            current + shortestDelta,
+            animationSpec = tween(durationMillis = 120, easing = LinearEasing),
+        )
+    }
+    Surface(
+        modifier = modifier.size(MINI_COMPASS_SIZE_DP.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+        tonalElevation = 4.dp,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val radius = size.minDimension / 2f
+
+            rotate(degrees = -smoothedAzimuth.value, pivot = center) {
+                // North (red) / south (grey) needle halves.
+                drawPath(
+                    Path().apply {
+                        moveTo(center.x, center.y - radius * 0.62f)
+                        lineTo(center.x - radius * 0.13f, center.y)
+                        lineTo(center.x + radius * 0.13f, center.y)
+                        close()
+                    },
+                    Color(0xFFD32F2F),
+                )
+                drawPath(
+                    Path().apply {
+                        moveTo(center.x, center.y + radius * 0.62f)
+                        lineTo(center.x - radius * 0.13f, center.y)
+                        lineTo(center.x + radius * 0.13f, center.y)
+                        close()
+                    },
+                    Color(0xFF9E9E9E),
+                )
+
+                // Ticks every 15 degrees, heavier on the cardinals.
+                for (degree in 0 until 360 step 15) {
+                    rotate(degrees = degree.toFloat(), pivot = center) {
+                        val isCardinal = degree % 90 == 0
+                        drawLine(
+                            color = if (isCardinal) Color.White else Color(0xFF8A8A8A),
+                            start = Offset(center.x, center.y - radius * 0.92f),
+                            end = Offset(center.x, center.y - radius * (if (isCardinal) 0.78f else 0.85f)),
+                            strokeWidth = if (isCardinal) 2.5f else 1.5f,
+                        )
+                    }
+                }
+
+                // Cardinal letters on the rotating card.
+                val textPaint =
+                    Paint().apply {
+                        isAntiAlias = true
+                        color = android.graphics.Color.WHITE
+                        textSize = radius * 0.30f
+                        textAlign = Paint.Align.CENTER
+                        typeface = Typeface.DEFAULT_BOLD
+                    }
+                val letterRadius = radius * 0.58f
+                val letters = listOf("N" to 0f, "E" to 90f, "S" to 180f, "W" to 270f)
+                letters.forEach { (letter, angle) ->
+                    rotate(degrees = angle, pivot = center) {
+                        drawContext.canvas.nativeCanvas.drawText(
+                            letter,
+                            center.x,
+                            center.y - letterRadius + textPaint.textSize / 3f,
+                            textPaint,
+                        )
+                    }
+                }
+            }
+
+            // Fixed top index so the heading can be read off the card.
+            drawCircle(color = Color.White, radius = 3f, center = Offset(center.x, center.y - radius + 6f))
+        }
+    }
 }
 
 @Composable

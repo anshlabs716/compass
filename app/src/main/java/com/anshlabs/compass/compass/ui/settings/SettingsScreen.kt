@@ -91,6 +91,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val trueNorth by compassViewModel.getTrueNorthFlow().collectAsState()
     val hapticFeedback by compassViewModel.getHapticFeedbackFlow().collectAsState()
+    val weatherOnMap by compassViewModel.getWeatherEnabledFlow().collectAsState()
     val sightingMode by compassViewModel.getSightingModeFlow().collectAsState()
     val autoShowSensorStatusDialogEnabled by
         compassViewModel.getAutoShowSensorStatusDialogEnabledFlow().collectAsState()
@@ -152,6 +153,19 @@ fun SettingsScreen(
 
             HorizontalDivider()
             SettingsSection(
+                title = stringResource(R.string.map_section),
+                iconResourceId = R.drawable.ic_map,
+            ) {
+                SwitchSettingItem(
+                    title = stringResource(R.string.weather_on_map),
+                    summary = stringResource(R.string.weather_on_map_summary),
+                    checked = weatherOnMap,
+                    onCheckedChange = compassViewModel::setWeatherEnabled,
+                )
+            }
+
+            HorizontalDivider()
+            SettingsSection(
                 title = stringResource(R.string.display),
                 iconResourceId = R.drawable.ic_display_settings,
             ) {
@@ -171,7 +185,7 @@ fun SettingsScreen(
                     title = stringResource(R.string.author),
                     summary = stringResource(R.string.author_name),
                     onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, "mailto:philipp.bobek@mailbox.org".toUri())
+                        val intent = Intent(Intent.ACTION_VIEW, "https://github.com/anshlabs716".toUri())
                         context.startActivitySafely(intent)
                     },
                 )
@@ -189,7 +203,7 @@ fun SettingsScreen(
                     title = stringResource(R.string.source_code),
                     summary = stringResource(R.string.source_code_name),
                     onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, "https://github.com/Kr0oked/Compass".toUri())
+                        val intent = Intent(Intent.ACTION_VIEW, "https://github.com/anshlabs716/compass".toUri())
                         context.startActivitySafely(intent)
                     },
                 )

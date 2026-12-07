@@ -30,6 +30,10 @@ interface SettingsRepository {
 
     suspend fun setHapticFeedback(hapticFeedback: Boolean)
 
+    fun getWeatherEnabled(): Flow<Boolean>
+
+    suspend fun setWeatherEnabled(weatherEnabled: Boolean)
+
     fun getScreenOrientationLocked(): Flow<Boolean>
 
     suspend fun setScreenOrientationLocked(screenOrientationLocked: Boolean)

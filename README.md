@@ -4,19 +4,15 @@
 
 # Compass
 
-### A simple and clean compass for Android
+### A simple and clean compass for Android, with a map
 
-This project aims to provide a clean and reliable compass for Android.
+A fork of [Kr0oked/Compass](https://github.com/Kr0oked/Compass) that installs as a
+separate app (`com.anshlabs.compass`) and adds an OpenStreetMap based map showing
+your current position, with a small live compass overlay.
 
-[<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png"
-alt="Get it on F-Droid"
-height="80">](https://f-droid.org/packages/com.anshlabs.compass/)
-[<img src="https://play.google.com/intl/en_us/badges/images/generic/en-play-badge.png"
-alt="Get it on Google Play"
-height="80">](https://play.google.com/store/apps/details?id=com.anshlabs.compass)
 [<img src="https://i.ibb.co/q0mdc4Z/get-it-on-github.png"
 alt="Get it on GitHub"
-height="80">](https://github.com/Kr0oked/Compass/releases/latest)
+height="80">](https://github.com/anshlabs716/compass/releases/latest)
 
 </div>
 
@@ -28,9 +24,18 @@ height="80">](https://github.com/Kr0oked/Compass/releases/latest)
 * Displays sensor status
 * Haptic feedback
 * Light and dark theme
+* **Map** (new in this fork): OpenStreetMap based map of your surroundings with your
+  position marker and a small live compass; location is only used while the map is
+  open, and the map works without the location permission too
 * No advertisements
 * No trackers
 * No unnecessary permissions
+
+## Install
+
+Grab the latest signed APK from the
+[releases page](https://github.com/anshlabs716/compass/releases).
+Requires Android 7.0+ and a magnetic compass sensor.
 
 ## Screenshots
 
@@ -38,16 +43,14 @@ height="80">](https://github.com/Kr0oked/Compass/releases/latest)
 <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="Screenshot Dark theme" height="500"/>
 <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" alt="Screenshot Sighting mode" height="500"/>
 
-## Contributing
+## Credits
 
-This is a hobby project maintained solo in my free time.
-I don't accept pull requests or merge requests.
-I'd rather spend the limited time I have working on the app itself than reviewing and integrating outside code changes.
+Based on [Compass](https://github.com/Kr0oked/Compass) by [Philipp Bobek](https://github.com/Kr0oked).
+All compass functionality is upstream's work; this fork only adds the map and changes
+the application ID so it can be installed alongside the original.
 
-If you find a bug or have an idea, feel free to [open an issue](https://github.com/Kr0oked/Compass/issues).
-I read all of them and appreciate the feedback, but I can't promise that any given issue will be worked on.
-
-Translations are handled by me with AI assistance and maintained directly in the repository.
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors,
+tiles © [CARTO](https://carto.com/attributions).
 
 ## License
 

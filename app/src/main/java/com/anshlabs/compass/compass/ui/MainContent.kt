@@ -101,7 +101,10 @@ fun MainContent(
                 )
             }
             composable("map") {
-                MapScreen(onBackClick = { navController.popBackStack() })
+                MapScreen(
+                    compassViewModel = compassViewModel,
+                    onBackClick = { navController.popBackStack() },
+                )
             }
             composable("settings") {
                 SettingsScreen(

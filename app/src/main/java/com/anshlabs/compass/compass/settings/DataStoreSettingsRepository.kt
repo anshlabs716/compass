@@ -40,6 +40,7 @@ constructor(
     companion object {
         val TRUE_NORTH_KEY = booleanPreferencesKey(PreferenceConstants.TRUE_NORTH)
         val HAPTIC_FEEDBACK_KEY = booleanPreferencesKey(PreferenceConstants.HAPTIC_FEEDBACK)
+        val WEATHER_ENABLED_KEY = booleanPreferencesKey(PreferenceConstants.WEATHER_ENABLED)
         val SCREEN_ORIENTATION_LOCKED_KEY = booleanPreferencesKey(PreferenceConstants.SCREEN_ORIENTATION_LOCKED)
         val SIGHTING_MODE_KEY = booleanPreferencesKey(PreferenceConstants.SIGHTING_MODE)
         val AUTO_SHOW_SENSOR_STATUS_DIALOG_KEY =
@@ -62,6 +63,14 @@ constructor(
     override suspend fun setHapticFeedback(hapticFeedback: Boolean) {
         preferencesDataStore.edit { it[HAPTIC_FEEDBACK_KEY] = hapticFeedback }
         Log.d(TAG, "Persisted hapticFeedback: $hapticFeedback")
+    }
+
+    override fun getWeatherEnabled(): Flow<Boolean> =
+        preferencesDataStore.data.map { it[WEATHER_ENABLED_KEY] ?: false }
+
+    override suspend fun setWeatherEnabled(weatherEnabled: Boolean) {
+        preferencesDataStore.edit { it[WEATHER_ENABLED_KEY] = weatherEnabled }
+        Log.d(TAG, "Persisted weatherEnabled: $weatherEnabled")
     }
 
     override fun getScreenOrientationLocked(): Flow<Boolean> =

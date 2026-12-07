@@ -26,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -125,6 +126,10 @@ private class FakeSettingsRepository(
     override fun getHapticFeedback(): Flow<Boolean> = MutableStateFlow(true)
 
     override suspend fun setHapticFeedback(hapticFeedback: Boolean) = Unit
+
+    override fun getWeatherEnabled(): Flow<Boolean> = flowOf(false)
+
+    override suspend fun setWeatherEnabled(weatherEnabled: Boolean) = Unit
 
     override fun getScreenOrientationLocked(): Flow<Boolean> = MutableStateFlow(true)
 

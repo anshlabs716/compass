@@ -30,6 +30,7 @@ import com.anshlabs.compass.util.MagneticFieldStrengthFilter
 import com.anshlabs.compass.util.MathUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import jakarta.inject.Inject
+import kotlin.math.abs
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +48,8 @@ import kotlinx.coroutines.launch
 
 private val SETTINGS_DEBOUNCE = 1.seconds
 private val SENSOR_ACCURACY_DEBOUNCE = 1.seconds
+private const val SENSOR_FIELD_STRENGTH_RELATIVE_TOLERANCE = 0.75f
+private const val SENSOR_FIELD_STRENGTH_ABSOLUTE_TOLERANCE = 25f
 
 interface ICompassViewModel {
     fun getCompassReadingFlow(): StateFlow<CompassReading>
@@ -68,6 +71,10 @@ interface ICompassViewModel {
     fun getHapticFeedbackFlow(): StateFlow<Boolean>
 
     fun setHapticFeedback(hapticFeedback: Boolean)
+
+    fun getWeatherEnabledFlow(): StateFlow<Boolean>
+
+    fun setWeatherEnabled(weatherEnabled: Boolean)
 
     fun getScreenOrientationLocked(): StateFlow<Boolean>
 
@@ -114,10 +121,43 @@ constructor(
 
     // Debounced so a brief accuracy blip (e.g. the sensor briefly re-settling during a screen
     // rotation) never reaches the icon, the dialog, or the auto-show logic below.
-    private val sensorAccuracyFlow: StateFlow<SensorAccuracy> =
-        rawSensorAccuracyFlow
+    //
+    // Some devices (e.g. Samsung's AK09918C magnetometer) keep reporting the framework
+    // accuracy as UNRELIABLE even while the heading is perfectly usable. When the measured
+    // field strength is plausible compared to the expected one for the current location,
+    // trust the measurement over the stale framework accuracy.
+    private val debouncedSensorAccuracyFlow: StateFlow<SensorAccuracy> by lazy {
+        combine(
+            rawSensorAccuracyFlow,
+            magneticFieldStrengthFlow,
+            expectedMagneticFieldStrengthFlow,
+        ) { raw, measured, expected ->
+            when (raw) {
+                // UNKNOWN and the lower tiers are included because some devices
+                // (notably Samsung's AK09918C) report one framework accuracy value
+                // once and then never update it, leaving the icon stuck. When live
+                // data is plausible for the current location, trust the measurement.
+                SensorAccuracy.UNKNOWN,
+                SensorAccuracy.UNRELIABLE,
+                SensorAccuracy.LOW,
+                SensorAccuracy.MEDIUM,
+                -> {
+                    val plausible =
+                        measured != null &&
+                            (expected == null ||
+                                abs(measured - expected) <=
+                                maxOf(
+                                    expected * SENSOR_FIELD_STRENGTH_RELATIVE_TOLERANCE,
+                                    SENSOR_FIELD_STRENGTH_ABSOLUTE_TOLERANCE,
+                                ))
+                    if (plausible) SensorAccuracy.HIGH else raw
+                }
+                else -> raw
+            }
+        }
             .debounce(SENSOR_ACCURACY_DEBOUNCE)
             .stateIn(viewModelScope, SharingStarted.Eagerly, SensorAccuracy.UNKNOWN)
+    }
 
     private val shouldAutoShowSensorStatusDialogFlow = MutableStateFlow(false)
 
@@ -128,6 +168,8 @@ constructor(
     private var locationPermissionRequestDue = true
 
     private val hapticFeedbackFlow = MutableStateFlow(true)
+
+    private val weatherEnabledFlow = MutableStateFlow(false)
 
     private val screenOrientationLockedFlow = MutableStateFlow(false)
 
@@ -183,7 +225,7 @@ constructor(
 
     private fun observeSensorAccuracyForAutoShowDialog() {
         viewModelScope.launch {
-            sensorAccuracyFlow.collect { accuracy ->
+            debouncedSensorAccuracyFlow.collect { accuracy ->
                 if (accuracy == SensorAccuracy.HIGH) {
                     sensorStatusDialogShownForCurrentAccuracyDrop = false
                 } else if (
@@ -201,6 +243,7 @@ constructor(
     private suspend fun initFromSettings() {
         settingsRepository.getTrueNorth().firstOrNull()?.let { trueNorthFlow.value = it }
         settingsRepository.getHapticFeedback().firstOrNull()?.let { hapticFeedbackFlow.value = it }
+        settingsRepository.getWeatherEnabled().firstOrNull()?.let { weatherEnabledFlow.value = it }
         settingsRepository.getScreenOrientationLocked().firstOrNull()?.let { screenOrientationLockedFlow.value = it }
         settingsRepository.getSightingMode().firstOrNull()?.let { sightingModeFlow.value = it }
         settingsRepository.getAutoShowSensorStatusDialogEnabled().firstOrNull()?.let {
@@ -217,6 +260,9 @@ constructor(
         }
         viewModelScope.launch {
             hapticFeedbackFlow.drop(1).debounce(SETTINGS_DEBOUNCE).collect { settingsRepository.setHapticFeedback(it) }
+        }
+        viewModelScope.launch {
+            weatherEnabledFlow.drop(1).debounce(SETTINGS_DEBOUNCE).collect { settingsRepository.setWeatherEnabled(it) }
         }
         viewModelScope.launch {
             screenOrientationLockedFlow.drop(1).debounce(SETTINGS_DEBOUNCE).collect {
@@ -244,7 +290,7 @@ constructor(
         deviceRotationFlow.value = rotationMatrix
     }
 
-    override fun getSensorAccuracyFlow() = sensorAccuracyFlow
+    override fun getSensorAccuracyFlow() = debouncedSensorAccuracyFlow
 
     override fun setSensorAccuracy(sensorAccuracy: SensorAccuracy) {
         rawSensorAccuracyFlow.value = sensorAccuracy
@@ -276,6 +322,12 @@ constructor(
 
     override fun setHapticFeedback(hapticFeedback: Boolean) {
         hapticFeedbackFlow.value = hapticFeedback
+    }
+
+    override fun getWeatherEnabledFlow() = weatherEnabledFlow
+
+    override fun setWeatherEnabled(weatherEnabled: Boolean) {
+        weatherEnabledFlow.value = weatherEnabled
     }
 
     override fun getScreenOrientationLocked() = screenOrientationLockedFlow
@@ -335,6 +387,7 @@ class ComposeCompassViewModel(
     val sensorAccuracy: SensorAccuracy = SensorAccuracy.UNKNOWN,
     val trueNorth: Boolean = false,
     val hapticFeedback: Boolean = true,
+    val weatherEnabled: Boolean = false,
     val screenOrientationLocked: Boolean = true,
     val sightingMode: Boolean = true,
     val autoShowSensorStatusDialogEnabled: Boolean = true,
@@ -363,6 +416,10 @@ class ComposeCompassViewModel(
     override fun getHapticFeedbackFlow() = MutableStateFlow(hapticFeedback)
 
     override fun setHapticFeedback(hapticFeedback: Boolean) = Unit
+
+    override fun getWeatherEnabledFlow() = MutableStateFlow(weatherEnabled)
+
+    override fun setWeatherEnabled(weatherEnabled: Boolean) = Unit
 
     override fun getScreenOrientationLocked() = MutableStateFlow(screenOrientationLocked)
 
