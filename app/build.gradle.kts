@@ -18,9 +18,7 @@
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.hilt.android)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.ksp)
     alias(libs.plugins.licensee)
     id("com.google.android.gms.oss-licenses-plugin")
 }
@@ -29,12 +27,6 @@ licensee {
     allow("Apache-2.0")
     allow("BSD-3-Clause")
     allow("LGPL-3.0-or-later")
-}
-
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(11)
-    }
 }
 
 android {
@@ -59,7 +51,24 @@ android {
         }
     }
 
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+
+    signingConfigs {
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debugConfig")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -102,12 +111,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.maplibre)
-    implementation(libs.hilt.android)
     implementation(libs.guava)
     implementation(libs.material)
     implementation(libs.oss.licenses.parser)
-
-    ksp(libs.hilt.compiler)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

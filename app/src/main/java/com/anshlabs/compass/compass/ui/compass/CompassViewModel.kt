@@ -20,6 +20,7 @@ package com.anshlabs.compass.ui.compass
 
 import android.location.Location
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.anshlabs.compass.data.CompassReading
 import com.anshlabs.compass.data.LocationStatus
@@ -28,9 +29,7 @@ import com.anshlabs.compass.settings.SettingsRepository
 import com.anshlabs.compass.util.CompassReadingCalculator
 import com.anshlabs.compass.util.MagneticFieldStrengthFilter
 import com.anshlabs.compass.util.MathUtils
-import dagger.hilt.android.lifecycle.HiltViewModel
-import jakarta.inject.Inject
-import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +37,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.firstOrNull
@@ -48,8 +48,6 @@ import kotlinx.coroutines.launch
 
 private val SETTINGS_DEBOUNCE = 1.seconds
 private val SENSOR_ACCURACY_DEBOUNCE = 1.seconds
-private const val SENSOR_FIELD_STRENGTH_RELATIVE_TOLERANCE = 0.75f
-private const val SENSOR_FIELD_STRENGTH_ABSOLUTE_TOLERANCE = 25f
 
 interface ICompassViewModel {
     fun getCompassReadingFlow(): StateFlow<CompassReading>
@@ -107,11 +105,8 @@ interface ICompassViewModel {
     fun setLocationStatus(locationStatus: LocationStatus)
 }
 
-@HiltViewModel
 @OptIn(FlowPreview::class)
-class CompassViewModel
-@Inject
-constructor(
+class CompassViewModel(
     private val settingsRepository: SettingsRepository,
 ) : ViewModel(), ICompassViewModel {
 
@@ -121,46 +116,20 @@ constructor(
 
     // Debounced so a brief accuracy blip (e.g. the sensor briefly re-settling during a screen
     // rotation) never reaches the icon, the dialog, or the auto-show logic below.
-    private val debouncedRawAccuracyFlow: StateFlow<SensorAccuracy> by lazy {
-        rawSensorAccuracyFlow
-            .debounce(SENSOR_ACCURACY_DEBOUNCE)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, SensorAccuracy.UNKNOWN)
-    }
-
-    // Some devices (e.g. Samsung's AK09918C magnetometer) keep reporting the framework
-    // accuracy as UNRELIABLE even while the heading is perfectly usable. When the measured
-    // field strength is plausible compared to the expected one for the current location,
-    // trust the measurement over the stale framework accuracy. Fusion happens AFTER the
-    // debounce: the field-strength flows update at sensor rate and would starve it.
-    private val fusedSensorAccuracyFlow: StateFlow<SensorAccuracy> by lazy {
+    // distinctUntilChanged ensures continuous magnetic field updates do not starve debounce.
+    private val debouncedSensorAccuracyFlow: StateFlow<SensorAccuracy> by lazy {
         combine(
-            debouncedRawAccuracyFlow,
+            rawSensorAccuracyFlow,
             magneticFieldStrengthFlow,
-            expectedMagneticFieldStrengthFlow,
-        ) { raw, measured, expected ->
-            when (raw) {
-                // UNKNOWN and the lower tiers are included because some devices
-                // (notably Samsung's AK09918C) report one framework accuracy value
-                // once and then never update it, leaving the icon stuck. When live
-                // data is plausible for the current location, trust the measurement.
-                SensorAccuracy.UNKNOWN,
-                SensorAccuracy.UNRELIABLE,
-                SensorAccuracy.LOW,
-                SensorAccuracy.MEDIUM,
-                -> {
-                    val plausible =
-                        measured != null &&
-                            (expected == null ||
-                                abs(measured - expected) <=
-                                maxOf(
-                                    expected * SENSOR_FIELD_STRENGTH_RELATIVE_TOLERANCE,
-                                    SENSOR_FIELD_STRENGTH_ABSOLUTE_TOLERANCE,
-                                ))
-                    if (plausible) SensorAccuracy.HIGH else raw
-                }
-                else -> raw
+        ) { rawAccuracy, measured ->
+            if (rawAccuracy == SensorAccuracy.NO_CONTACT || measured == null) {
+                rawAccuracy
+            } else {
+                accuracyForMagneticFieldStrength(measured)
             }
         }
+            .distinctUntilChanged()
+            .debounce(SENSOR_ACCURACY_DEBOUNCE)
             .stateIn(viewModelScope, SharingStarted.Eagerly, SensorAccuracy.UNKNOWN)
     }
 
@@ -230,7 +199,7 @@ constructor(
 
     private fun observeSensorAccuracyForAutoShowDialog() {
         viewModelScope.launch {
-            fusedSensorAccuracyFlow.collect { accuracy ->
+            debouncedSensorAccuracyFlow.collect { accuracy ->
                 if (accuracy == SensorAccuracy.HIGH) {
                     sensorStatusDialogShownForCurrentAccuracyDrop = false
                 } else if (
@@ -295,7 +264,7 @@ constructor(
         deviceRotationFlow.value = rotationMatrix
     }
 
-    override fun getSensorAccuracyFlow() = fusedSensorAccuracyFlow
+    override fun getSensorAccuracyFlow() = debouncedSensorAccuracyFlow
 
     override fun setSensorAccuracy(sensorAccuracy: SensorAccuracy) {
         rawSensorAccuracyFlow.value = sensorAccuracy
@@ -377,6 +346,25 @@ constructor(
 
     override fun setLocationStatus(locationStatus: LocationStatus) {
         locationStatusFlow.value = locationStatus
+    }
+
+    private fun accuracyForMagneticFieldStrength(measured: Float): SensorAccuracy {
+        val microtesla = measured.roundToInt()
+        return when {
+            microtesla in 1..70 -> SensorAccuracy.HIGH
+            microtesla in 71..200 -> SensorAccuracy.MEDIUM
+            microtesla in 201..400 -> SensorAccuracy.LOW
+            else -> SensorAccuracy.UNRELIABLE
+        }
+    }
+
+    companion object {
+        fun factory(settingsRepository: SettingsRepository): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    CompassViewModel(settingsRepository) as T
+            }
     }
 }
 

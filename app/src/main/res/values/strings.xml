@@ -73,6 +73,14 @@
     <string name="map_section">Map</string>
     <string name="weather_on_map">Weather on map</string>
     <string name="weather_on_map_summary">Show a small weather chip from your location while the map is open. Uses Open-Meteo, no account needed.</string>
+    <string name="weather_sunny">Clear sky</string>
+    <string name="weather_partly_cloudy">Partly cloudy</string>
+    <string name="weather_cloudy">Cloudy</string>
+    <string name="weather_foggy">Fog</string>
+    <string name="weather_rainy">Rain</string>
+    <string name="weather_snowy">Snow</string>
+    <string name="weather_thunderstorm">Thunderstorm</string>
+    <string name="weather_temperature">Temperature</string>
     <string name="settings">Settings</string>
     <string name="true_north">True North</string>
     <string name="true_north_summary">Corrects for magnetic declination using your location.</string>

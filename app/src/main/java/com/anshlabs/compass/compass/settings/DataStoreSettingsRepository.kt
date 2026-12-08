@@ -25,15 +25,12 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.anshlabs.compass.data.AppNightMode
-import jakarta.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private const val TAG = "DataStoreSettingsRepository"
 
-class DataStoreSettingsRepository
-@Inject
-constructor(
+class DataStoreSettingsRepository(
     private val preferencesDataStore: DataStore<Preferences>,
 ) : SettingsRepository {
 

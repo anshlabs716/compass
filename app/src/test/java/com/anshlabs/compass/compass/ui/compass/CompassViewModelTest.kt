@@ -184,6 +184,56 @@ class CompassViewModelTest {
             assertEquals(SensorAccuracy.HIGH, viewModel.getSensorAccuracyFlow().value)
         }
 
+    @Test
+    fun magneticFieldStrengthMapsToAccuracyBandsRegardlessOfRawHalWarning() =
+        runTest(testDispatcher) {
+            // Even when device HAL reports UNRELIABLE or LOW, valid 1-70 uT readings report HIGH
+            viewModel.setSensorAccuracy(SensorAccuracy.UNRELIABLE)
+            viewModel.setMagneticField(floatArrayOf(0f, 0f, 48f))
+            advanceTimeBy(SENSOR_ACCURACY_DEBOUNCE + 1.milliseconds)
+            assertEquals(SensorAccuracy.HIGH, viewModel.getSensorAccuracyFlow().value)
+
+            // 70 uT stays HIGH
+            repeat(20) {
+                viewModel.setMagneticField(floatArrayOf(0f, 0f, 70f))
+                advanceTimeBy(100.milliseconds)
+            }
+            advanceTimeBy(SENSOR_ACCURACY_DEBOUNCE + 1.milliseconds)
+            assertEquals(SensorAccuracy.HIGH, viewModel.getSensorAccuracyFlow().value)
+
+            // 71-200 uT reports MEDIUM
+            repeat(20) {
+                viewModel.setMagneticField(floatArrayOf(0f, 0f, 150f))
+                advanceTimeBy(100.milliseconds)
+            }
+            advanceTimeBy(SENSOR_ACCURACY_DEBOUNCE + 1.milliseconds)
+            assertEquals(SensorAccuracy.MEDIUM, viewModel.getSensorAccuracyFlow().value)
+
+            // 201-400 uT reports LOW
+            repeat(20) {
+                viewModel.setMagneticField(floatArrayOf(0f, 0f, 300f))
+                advanceTimeBy(100.milliseconds)
+            }
+            advanceTimeBy(SENSOR_ACCURACY_DEBOUNCE + 1.milliseconds)
+            assertEquals(SensorAccuracy.LOW, viewModel.getSensorAccuracyFlow().value)
+
+            // >400 uT reports UNRELIABLE
+            repeat(20) {
+                viewModel.setMagneticField(floatArrayOf(0f, 0f, 500f))
+                advanceTimeBy(100.milliseconds)
+            }
+            advanceTimeBy(SENSOR_ACCURACY_DEBOUNCE + 1.milliseconds)
+            assertEquals(SensorAccuracy.UNRELIABLE, viewModel.getSensorAccuracyFlow().value)
+
+            // <1 uT reports UNRELIABLE
+            repeat(30) {
+                viewModel.setMagneticField(floatArrayOf(0f, 0f, 0f))
+                advanceTimeBy(100.milliseconds)
+            }
+            advanceTimeBy(SENSOR_ACCURACY_DEBOUNCE + 1.milliseconds)
+            assertEquals(SensorAccuracy.UNRELIABLE, viewModel.getSensorAccuracyFlow().value)
+        }
+
     // Auto-show sensor status dialog
 
     @Test

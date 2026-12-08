@@ -19,11 +19,10 @@
 package com.anshlabs.compass.ui
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.anshlabs.compass.data.AppNightMode
 import com.anshlabs.compass.settings.SettingsRepository
-import dagger.hilt.android.lifecycle.HiltViewModel
-import jakarta.inject.Inject
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,11 +40,8 @@ interface IAppViewModel {
     fun setNightMode(nightMode: AppNightMode)
 }
 
-@HiltViewModel
 @OptIn(FlowPreview::class)
-class AppViewModel
-@Inject
-constructor(
+class AppViewModel(
     private val settingsRepository: SettingsRepository,
 ) : ViewModel(), IAppViewModel {
 
@@ -66,6 +62,15 @@ constructor(
 
     override fun setNightMode(nightMode: AppNightMode) {
         nightModeFlow.value = nightMode
+    }
+
+    companion object {
+        fun factory(settingsRepository: SettingsRepository): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    AppViewModel(settingsRepository) as T
+            }
     }
 }
 

@@ -58,22 +58,24 @@ import com.anshlabs.compass.ui.compass.CompassViewModel
 import com.anshlabs.compass.util.LocationProviderSelector
 import com.anshlabs.compass.util.MathUtils
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import dagger.hilt.android.AndroidEntryPoint
-import jakarta.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private const val TAG = "MainActivity"
 const val OPTION_INSTRUMENTED_TEST = "OPTION_INSTRUMENTED_TEST"
 
-@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
-    private val appViewModel: AppViewModel by viewModels()
-    internal val compassViewModel: CompassViewModel by viewModels()
-    private val accessLocationPermissionRequest = registerAccessLocationPermissionRequest()
+    private val settingsRepository: SettingsRepository
+        get() = (application as CompassApplication).settingsRepository
 
-    @Inject lateinit var settingsRepository: SettingsRepository
+    private val appViewModel: AppViewModel by viewModels {
+        AppViewModel.factory(settingsRepository)
+    }
+    internal val compassViewModel: CompassViewModel by viewModels {
+        CompassViewModel.factory(settingsRepository)
+    }
+    private val accessLocationPermissionRequest = registerAccessLocationPermissionRequest()
 
     private var sensorManager: SensorManager? = null
     private var locationManager: LocationManager? = null
@@ -275,7 +277,10 @@ class MainActivity : ComponentActivity() {
             override fun onSensorChanged(event: SensorEvent) {
                 when (event.sensor.type) {
                     Sensor.TYPE_ROTATION_VECTOR -> updateDeviceRotation(event)
-                    Sensor.TYPE_MAGNETIC_FIELD -> updateMagneticField(event)
+                    Sensor.TYPE_MAGNETIC_FIELD -> {
+                        setSensorAccuracy(event.accuracy)
+                        updateMagneticField(event)
+                    }
                 }
             }
         }

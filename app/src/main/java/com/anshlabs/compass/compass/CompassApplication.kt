@@ -19,6 +19,12 @@
 package com.anshlabs.compass
 
 import android.app.Application
-import dagger.hilt.android.HiltAndroidApp
+import com.anshlabs.compass.settings.DataStoreSettingsRepository
+import com.anshlabs.compass.settings.SettingsRepository
+import com.anshlabs.compass.settings.preferencesDataStore
 
-@HiltAndroidApp class CompassApplication : Application()
+class CompassApplication : Application() {
+    val settingsRepository: SettingsRepository by lazy {
+        DataStoreSettingsRepository(preferencesDataStore)
+    }
+}
